@@ -1,0 +1,12 @@
+{
+    "render": false,
+    "num_trials": 20,
+    "grid_size": [20, 20],
+    "num_pcs": 100,
+    "num_acs": 72,
+    "tau_STD": 1.5,
+    "tau_STF": 1,
+    "U": 0.6, 
+    "tau_e" : [5, 1, 0.2, 0.04],
+    "eta" : [10, 1, 0.1, 0.01, 0.001]
+}
