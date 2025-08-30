@@ -12,17 +12,17 @@ from grid_world import GridWorld
 from replay_agent import ReplayAgent
 import numpy as np
 
-np.random.seed(40)
 ###################### main ######################
 def print_usage():
     print("\nUsage: python grid_world.py [OPTIONS]")
     print("Options:")
     print("  -o, --options FILE_NAME\tChoose options json file.")
     print("  -h, --help\t\t\tPrint this menu and exit.")
+    print("  -s, --seed SEED\t\tSet random seed.")
 
 def get_arguments(): 
     argv = sys.argv[1:]
-    args = { "o" : "options.json" }
+    args = { "o" : "options.json", "s": None }
     i = 0
     # defaults
     if len(argv) == 0: 
@@ -40,6 +40,13 @@ def get_arguments():
                 if not args["o"].endswith(".json"):
                     args["o"] += ".json"
                 i += 2 
+        if argv[i] in ["-s", "--seed"]:
+            if len(argv) - i == 1:
+                print_usage()
+                exit(1)
+            else:
+                args["s"] = int(argv[i+1])
+                i += 2 
         else:
             print_usage()
             exit(1)
@@ -48,6 +55,10 @@ def get_arguments():
 
 if __name__ == "__main__":
     args = get_arguments()
+
+    # set the seed 
+    if args["s"] is not None: 
+        np.random.seed(args["s"])
 
     render = f.is_render()
     
