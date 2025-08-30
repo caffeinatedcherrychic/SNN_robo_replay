@@ -40,7 +40,7 @@ def get_arguments():
                 if not args["o"].endswith(".json"):
                     args["o"] += ".json"
                 i += 2 
-        if argv[i] in ["-s", "--seed"]:
+        elif argv[i] in ["-s", "--seed"]:
             if len(argv) - i == 1:
                 print_usage()
                 exit(1)
@@ -70,38 +70,37 @@ if __name__ == "__main__":
     count = 1
     for t_e in tau_e:
         for e in eta: 
-            for _ in range (4): 
-                print(f"Experiment {count}, tau_e: {t_e}, eta: {e}")
-                count += 1
-                # agent
-                env = GridWorld(grid_size=grid_size, render=render)
-                agent = ReplayAgent(env, t_e, e)
+            print(f"Experiment {count}, tau_e: {t_e}, eta: {e}")
+            count += 1
+            # agent
+            env = GridWorld(grid_size=grid_size, render=render)
+            agent = ReplayAgent(env, t_e, e)
 
-                if render:    
-                    clock = pygame.time.Clock()
-                    env.render()
+            if render:    
+                clock = pygame.time.Clock()
+                env.render()
 
-                while env.is_running():
-                    if render:
-                        for event in pygame.event.get():
-                            if event.type == pygame.QUIT:
+            while env.is_running():
+                if render:
+                    for event in pygame.event.get():
+                        if event.type == pygame.QUIT:
+                            env.running = False
+                            continue
+                        if event.type == pygame.KEYDOWN:
+                            if event.key == pygame.K_ESCAPE:
                                 env.running = False
                                 continue
-                            if event.type == pygame.KEYDOWN:
-                                if event.key == pygame.K_ESCAPE:
-                                    env.running = False
-                                    continue
 
-                    agent.move_agent()  
+                agent.move_agent()  
 
-                    if render:
-                        env.render()
-                        clock.tick(10) # FPS  
+                if render:
+                    env.render()
+                    clock.tick(10) # FPS  
 
-                    if env.check_goal():
-                        env.reward = 1
-                    else:
-                        env.reward = 0 
+                if env.check_goal():
+                    env.reward = 1
+                else:
+                    env.reward = 0 
 
     if render:
         pygame.quit()
