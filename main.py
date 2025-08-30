@@ -59,7 +59,7 @@ if __name__ == "__main__":
     count = 1
     for t_e in tau_e:
         for e in eta: 
-            for _ in range (39): 
+            for _ in range (4): 
                 print(f"Experiment {count}, tau_e: {t_e}, eta: {e}")
                 count += 1
                 # agent
