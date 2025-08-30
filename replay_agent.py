@@ -206,7 +206,7 @@ class ReplayAgent():
         self.env.prev_pos = self.env.agent_pos.copy()
 
         if len(self.trial_times) >= self.num_trials:
-            with open("data/trial_times_tau_e{self.network.tau_e}_eta{self.network.eta}.csv", 'a') as trial_times_file:
+            with open(f"data/trial_times_tau_e{self.network.tau_e}_eta{self.network.eta}.csv", 'a') as trial_times_file:
                 wr = csv.writer(trial_times_file, quoting=csv.QUOTE_ALL)
                 wr.writerow([1] + self.trial_times)
             print("Experiment finished. Trial times are \n")
