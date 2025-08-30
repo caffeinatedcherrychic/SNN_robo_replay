@@ -108,7 +108,7 @@ class ReplayAgent():
         else:
             if not self.replay:
                 print("Running reverse replay event")
-                self.trial_times.append(self.t_trial)
+                self.trial_times.append(round(self.t_trial, 2))
                 self.t_trial = 0
                 self.et_at_reward = np.where(self.network.eligibility_trace > 0, 0.1, 0)
             self.replay = True  
