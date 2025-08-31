@@ -82,7 +82,7 @@ if __name__ == "__main__":
             count += 1
             # agent
             env = GridWorld(grid_size=grid_size, render=render)
-            agent = ReplayAgent(env, t_e, e, count)
+            agent = ReplayAgent(env, t_e, e, args["e"])
 
             if render:    
                 clock = pygame.time.Clock()
