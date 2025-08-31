@@ -6,7 +6,7 @@ import csv
 import functions as f 
 
 class ReplayAgent():
-    def __init__(self, env, tau_e,eta):
+    def __init__(self, env, tau_e, eta, experiment_number):
         self.env = env
 
         self.network = Network(tau_e, eta)
@@ -25,6 +25,8 @@ class ReplayAgent():
 
         self.num_trials = f.get_num_trials()
         self.trial_times = []
+
+        self.experiment_number = experiment_number
 
     def reset(self):
         self.replay = False
@@ -108,7 +110,7 @@ class ReplayAgent():
         else:
             if not self.replay:
                 print("Running reverse replay event")
-                self.trial_times.append(self.t_trial)
+                self.trial_times.append(round(self.t_trial, 2))
                 self.t_trial = 0
                 self.et_at_reward = np.where(self.network.eligibility_trace > 0, 0.1, 0)
             self.replay = True  
@@ -193,8 +195,6 @@ class ReplayAgent():
             if wall:
                 self.avoid_wall()
             
-        # else:
-        #     print("In replay mode, not moving agent")
         np.save('data/weights.npy', self.network.pc_ac_weights, allow_pickle=True)
         np.save('data/intrinsic_e.npy', self.network.psi, allow_pickle=True)
         np.save('data/rates_data.npy', self.network.rates, allow_pickle=True)
@@ -206,11 +206,9 @@ class ReplayAgent():
         self.env.prev_pos = self.env.agent_pos.copy()
 
         if len(self.trial_times) >= self.num_trials:
-            with open("data/trial_times_tau_e{self.network.tau_e}_eta{self.network.eta}.csv", 'a') as trial_times_file:
-                wr = csv.writer(trial_times_file, quoting=csv.QUOTE_ALL)
-                wr.writerow([1] + self.trial_times)
+            file_name = f"data/results/trial_times_tau_e{self.network.tau_e}_eta{self.network.eta}.csv"
+            f.write_to_csv([self.experiment_number] + self.trial_times, file_name)
             print("Experiment finished. Trial times are \n")
             print(self.trial_times)
             print("\n -------------------------------------------------------------------------------- \n")
             self.env.running = False
-
