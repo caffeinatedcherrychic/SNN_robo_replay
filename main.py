@@ -19,10 +19,11 @@ def print_usage():
     print("  -o, --options FILE_NAME\tChoose options json file.")
     print("  -h, --help\t\t\tPrint this menu and exit.")
     print("  -s, --seed SEED\t\tSet random seed.")
+    print("  -e, --experiment-number EXPERIMENT_NUMBER\tSet experiment number.")
 
 def get_arguments(): 
     argv = sys.argv[1:]
-    args = { "o" : "options.json", "s": None }
+    args = { "o" : "options.json", "s": None, "e": 0 }
     i = 0
     # defaults
     if len(argv) == 0: 
@@ -46,7 +47,14 @@ def get_arguments():
                 exit(1)
             else:
                 args["s"] = int(argv[i+1])
-                i += 2 
+                i += 2
+        elif argv[i] in ["-e", "--experiment-number"]:
+            if len(argv) - i == 1:
+                print_usage()
+                exit(1)
+            else:
+                args["e"] = int(argv[i+1])
+                i += 2
         else:
             print_usage()
             exit(1)
@@ -74,7 +82,7 @@ if __name__ == "__main__":
             count += 1
             # agent
             env = GridWorld(grid_size=grid_size, render=render)
-            agent = ReplayAgent(env, t_e, e)
+            agent = ReplayAgent(env, t_e, e, count)
 
             if render:    
                 clock = pygame.time.Clock()

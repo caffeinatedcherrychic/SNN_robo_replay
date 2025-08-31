@@ -14,11 +14,11 @@ trap cleanup SIGINT SIGTERM
 # make directory for data if it doesn't exist
 mkdir -p data
 
-for i in {1..4}
+for i in {1..5}
 do
     echo "Running iteration $i"
     if [ $# -gt 0 ]; then
-        python main.py -o "$1"
+        python main.py "$@" -e $i
     else
         # python live_plotting.py & 
         python main.py 

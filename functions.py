@@ -1,6 +1,25 @@
 
 import os 
 import json
+import csv
+
+def write_to_csv(data, filename):
+    """
+    Write data to a CSV file 
+    Args:
+        data: List of ints to write to CSV
+        filename: Name/path of the CSV file
+    """
+    # Convert integers to strings
+    data = [str(x) for x in data]
+    
+    # check if file exists 
+    file_exists = os.path.isfile(filename)
+    mode = 'a' if file_exists else 'w'
+    
+    with open(filename, mode, newline='') as csvfile:
+        writer = csv.writer(csvfile)
+        writer.writerow(data)
 
 def read_json(file_path):
     """
