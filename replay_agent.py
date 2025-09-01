@@ -154,7 +154,7 @@ class ReplayAgent():
             print("Trial time exceeded 60 seconds, resetting environment")
             self.reset()
             self.head_random_start_position = True
-            self.trial_times.append(self.t_trial)
+            self.trial_times.append(round(self.t_trial, 2))
             self.t_trial = 0
 
         if self.head_random_start_position:
