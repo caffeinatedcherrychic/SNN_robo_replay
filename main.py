@@ -2,28 +2,26 @@
 import os
 os.environ['PYGAME_HIDE_SUPPORT_PROMPT'] = '1' # supress pygame message
 import sys
-import json
-import time
 import pygame 
-import signal 
-import matplotlib.pyplot as plt
 import functions as f
 from grid_world import GridWorld
 from replay_agent import ReplayAgent
+from spiking_replay_agent import SpikingReplayAgent
 import numpy as np
 
 ###################### main ######################
 def print_usage():
     print("\nUsage: python grid_world.py [OPTIONS]")
     print("Options:")
-    print("  -o, --options FILE_NAME\tChoose options json file.")
+    print("  -o, --options FILE_NAME\tChoose options json file (default: options.json).")
     print("  -h, --help\t\t\tPrint this menu and exit.")
     print("  -s, --seed SEED\t\tSet random seed.")
-    print("  -e, --experiment-number EXPERIMENT_NUMBER\tSet experiment number.")
+    print("  -e, --experiment-number NUM\tSet experiment number.")
+    print("  --spiking\t\t\tUse spiking neural network.")
 
 def get_arguments(): 
     argv = sys.argv[1:]
-    args = { "o" : "options.json", "s": None, "e": 0 }
+    args = { "o" : "options.json", "s": None, "e": 0, "spiking": False }
     i = 0
     # defaults
     if len(argv) == 0: 
@@ -55,6 +53,9 @@ def get_arguments():
             else:
                 args["e"] = int(argv[i+1])
                 i += 2
+        elif argv[i] == "--spiking":
+            args["spiking"] = True
+            i += 1
         else:
             print_usage()
             exit(1)
@@ -69,20 +70,23 @@ if __name__ == "__main__":
         np.random.seed(args["s"])
 
     render = f.is_render()
-    
     grid_size = f.get_grid_size()
 
     tau_e = f.get_tau_e()
     eta = f.get_eta()
 
-    count = 1
+    e_no = 1
     for t_e in tau_e:
         for e in eta: 
-            print(f"Experiment {count}, tau_e: {t_e}, eta: {e}")
-            count += 1
-            # agent
+            print(f"Experiment {args['e']}.{e_no}, tau_e: {t_e}, eta: {e}")
+            e_no += 1
+
             env = GridWorld(grid_size=grid_size, render=render)
-            agent = ReplayAgent(env, t_e, e, args["e"])
+            # agent
+            if args["spiking"]:
+                agent = SpikingReplayAgent(env, t_e, e, args["e"])
+            else:
+                agent = ReplayAgent(env, t_e, e, args["e"])
 
             if render:    
                 clock = pygame.time.Clock()
