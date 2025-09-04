@@ -14,13 +14,14 @@ trap cleanup SIGINT SIGTERM
 # make directory for data/results if it doesn't exist
 mkdir -p data/results
 
-# python live_plotting.py &
+python live_plotting.py &
 for i in {1..5}
 do
     echo "Running iteration $i"
-    python main.py -o options.json -e $i
+    python main.py -e $i $@
     if [ $? -eq 1 ]; then
         echo "Error occurred in iteration $i"
+        kill %1
         exit 1
     fi
     echo "----------------------"

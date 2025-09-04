@@ -13,6 +13,7 @@ class GridWorld:
         self.prev_pos = self.agent_pos.copy()
 
         self.running = True
+        self.random_walk = False
 
         self.reward = 0
 
@@ -127,7 +128,7 @@ class GridWorld:
 
 
         # Display status
-        status_text = f"Agent: {self.agent_pos}"
+        status_text = f"Agent: {self.agent_pos} | {self.is_random_walking()} | Theta : {self.target_theta}"
         if self.check_goal():
             status_text += " - REACHED GOAL!"
         text_surface = self.font.render(status_text, True, self.text_color)
@@ -144,7 +145,11 @@ class GridWorld:
                 self.running = False
 
     def get_random_pos(self):
-        return np.random.randint(1, self.grid_size[0] - 1, size=2)
+        border_width = max(self.grid_size[0] // 10, 1)
+        return np.random.randint(border_width, self.grid_size[0] - border_width, size=2)
 
     def get_random_angle(self):
         return np.random.choice([0, 90, 180, 270])
+
+    def is_random_walking(self):
+        return "Random Walking" if self.random_walk else "Not Random Walking"

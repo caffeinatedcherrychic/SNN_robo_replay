@@ -50,7 +50,7 @@ class Network():
         # eligibility trace 
         self.tau_e = tau_e
 
-        # psi 
+        # psi - intrinsic plasticity
         self.tau_psi, self.psi_ss, self.psi_max, self.x_psi, self.beta = 10, 0.1, 4, 10, 1
 
         # i place 
@@ -145,14 +145,15 @@ class Network():
         else:
             return IndexError
 
-    def update_currents(self, delta_t, replay=False): # from paper
+    def update_currents(self, delta_t, I_place=None, replay=False): # from paper
         currents = self.currents.copy()
         intrinsic_e = self.psi
         weights = self.weights
         stp_d = self.stp_d
         stp_f = self.stp_f
         I_inh = 0
-        I_place = self.I_place
+        if I_place is None: 
+            I_place = self.I_place
         rates = self.rates
         
         tau_I = 0.05  # s
@@ -191,9 +192,9 @@ class Network():
         STP_F = self.stp_f
         STP_F_next = np.zeros(self.num_pcs)
         STP_D_next = np.zeros(self.num_pcs)
-        for f in range(self.num_pcs):
-            STP_D_next[f] = ((1.0 - STP_D[f]) / self.tau_STD - rates[f] * STP_D[f] * STP_F[f]) * delta_t + STP_D[f]
-            STP_F_next[f] = ((self.U - STP_F[f]) / self.tau_STF + self.U * (1 - STP_F[f]) * rates[f]) * delta_t + STP_F[f]
+        for i in range(self.num_pcs):
+            STP_D_next[i] = ((1.0 - STP_D[i]) / self.tau_STD - rates[i] * STP_D[i] * STP_F[i]) * delta_t + STP_D[i]
+            STP_F_next[i] = ((self.U - STP_F[i]) / self.tau_STF + self.U * (1 - STP_F[i]) * rates[i]) * delta_t + STP_F[i]
         if max(STP_D_next) > 1 or min(STP_D_next) < 0 or max(STP_F_next) > 1 or min(STP_F_next) < 0:
             print('STP value ouside of bounds')
             print(max(STP_D_next), min(STP_D_next), max(STP_F_next), min(STP_F_next))
@@ -279,7 +280,7 @@ class Network():
             north_south = (n - s) / (n + s)
         return np.arctan2(north_south, east_west)
 
-    def ac_to_theta(self):
+    def ac_to_theta(self, ac_values=None):
         """Convert action cell values into a target theta angle (in radians) and magnitude.
 
         Returns:
@@ -287,10 +288,13 @@ class Network():
                 - target_theta is in radians [0, 2π)
                 - magnitude is the computed vector length
         """
+        if ac_values is None: 
+            ac_values = self.ac_values
+
         angles = np.radians(np.arange(0, 360, 360 // self.num_acs))
-        east_west = np.sum(self.ac_values * np.cos(angles))
-        north_south = np.sum(self.ac_values * np.sin(angles))
-        
+        east_west = np.sum(ac_values * np.cos(angles))
+        north_south = np.sum(ac_values * np.sin(angles))
+
         magnitude = np.hypot(east_west, north_south)  # more numerically stable than sqrt(x² + y²)
         target_theta = np.arctan2(north_south, east_west)  # returns angle in [-π, π]
         

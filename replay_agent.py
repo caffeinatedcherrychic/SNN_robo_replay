@@ -1,8 +1,5 @@
-import time
 import numpy as np
 from network import Network
-import sys
-import csv
 import functions as f 
 
 class ReplayAgent():
@@ -34,21 +31,28 @@ class ReplayAgent():
         self.network.eligibility_trace.fill(0)
 
     def random_walk(self, current_theta):
+        """
+        current_theta is in radians
+        returned theta is in degrees
+        """
         # new angle to aim for will be current_angle +- rand, where rand is in the range [-1, 1]
-        # if self.t - self.t_last_angle_change > 2:
-            self.t_last_angle_change = self.t
-            # modulo 2pi in case its outside the range [0, 2pi]
-            new_theta = (current_theta + 2 * np.random.rand() - 1) % (2 * np.pi)
-            # Convert to one of the 4 angles: 0, 90, 180, 270
-            return self.theta_to_theta_4(new_theta)
+        self.t_last_angle_change = self.t
+        current_theta = np.degrees(current_theta)
+        # +- 50 degrees
+        new_theta = (current_theta + np.random.uniform(-50, 50)) % 360
+        # Convert to one of the 4 angles: 0, 90, 180, 270
         # else:
-            # return current_target_theta
+        #     new_theta = np.degrees(current_theta)
+        return self.theta_to_theta_4(new_theta)
     
-    def theta_to_theta_4(self, theta):
+    def theta_to_theta_4(self, theta, degrees=False):
         """
         Convert theta to one of the 4 angles: 0, 90, 180, 270.
+        Theta is in radians, unless degrees=True.
         """
-        theta = np.degrees(theta) % 360
+        if not degrees: 
+            theta = np.degrees(theta)
+        theta = theta % 360
 
         # Find the closest cardinal angle
         cardinals = [0, 90, 180, 270]
@@ -57,7 +61,6 @@ class ReplayAgent():
         return closest
     
     def avoid_wall(self):
-        t_init = time.time()
         reward = -1
         for i in range(5):
             self.network.pc_ac_weights = self.network.update_weights(reward, self.network.eligibility_trace, self.delta_t)
@@ -106,7 +109,7 @@ class ReplayAgent():
                 prev["pc_rates"], 
                 self.delta_t
             )
-        
+
         else:
             if not self.replay:
                 print("Running reverse replay event")
@@ -115,15 +118,15 @@ class ReplayAgent():
                 self.et_at_reward = np.where(self.network.eligibility_trace > 0, 0.1, 0)
             self.replay = True  
             self.t_replay += self.delta_t
-                
-            if (1 < self.t_replay < 1.1):
+
+            if (self.delta_t * 10 < self.t_replay < self.delta_t * 15):
                 # To run reverse replays
                 I_place = 2 * self.network.I_place
             else:
                 I_place = np.zeros(self.network.num_pcs)
-            
+
             # place cell functions
-            self.network.update_currents(self.delta_t, self.replay)
+            self.network.update_currents(self.delta_t, I_place=I_place, replay=self.replay)
             self.network.calculate_rates()
             self.network.update_psi(self.delta_t, prev["pc_rates"])
             self.network.update_STP(self.delta_t, prev["pc_rates"])
@@ -131,7 +134,7 @@ class ReplayAgent():
             # action cell functions
             self.network.pc_ac_weights = self.network.update_weights(self.env.reward, prev["eligibility_trace"], self.delta_t)
             self.network.update_eligibility_trace(
-                prev["ac_vals_noise"],
+                prev["ac_vals_noise"], 
                 prev["ac_vals"],
                 prev["pc_rates"], 
                 self.delta_t
@@ -144,14 +147,14 @@ class ReplayAgent():
                 prev["pc_ac_weights"] + self.et_at_reward, 
                 prev["pc_rates"]
             )
-            
-            if self.t_replay > 2: 
-                self.replay = False
+
+            if self.t_replay > self.delta_t * 20: 
                 self.reset()
+                self.replay = False
                 self.head_random_start_position = True
 
-        if self.t_trial > 60:
-            print("Trial time exceeded 60 seconds, resetting environment")
+        if self.t_trial > 120:
+            print("Trial time exceeded 120 seconds, resetting environment")
             self.reset()
             self.head_random_start_position = True
             self.trial_times.append(round(self.t_trial, 2))
@@ -163,37 +166,35 @@ class ReplayAgent():
             self.head_random_start_position = False
 
         if not self.replay:
-            if self.t - self.t_last_command > self.delta_t * 2:
-                random_walk = True
+            if self.t - self.t_last_command > self.delta_t * 4:
+                self.env.random_walk = True
                 if self.network.num_acs == 4: 
                     ac_magnitude = np.sqrt(
                         (self.network.ac_values[0] - self.network.ac_values[2]) ** 2 
                         + (self.network.ac_values[1] - self.network.ac_values[3]) ** 2
                     )
-                    if ac_magnitude > 0.2:  
+                    if ac_magnitude > 0.1:  
                         target_theta = self.network.ac_to_theta_4()
                         self.env.target_theta = self.theta_to_theta_4(target_theta)
-                        random_walk = False                        
+                        self.env.random_walk = False
                 else: 
                     ac_direction, ac_magnitude = self.network.ac_to_theta()
-                    if ac_magnitude >= 1:
+                    if ac_magnitude >= 0.1:
                         ac_direction_noise = self.network.add_noise_to_acs()
-                        target_theta, _ = self.network.ac_to_theta()
+                        target_theta, _ = self.network.ac_to_theta(ac_direction_noise)
                         self.env.target_theta = self.theta_to_theta_4(target_theta)
-                        random_walk = False
+                        self.env.random_walk = False
 
-                if random_walk:             
+                if self.env.is_random_walking():             
                     self.env.target_theta = self.random_walk(
                         self.env.target_theta,
                     )
 
-                t_last_command = self.t
-
                 self.t_last_command = self.t
-        
-            wall = not self.env.move_agent(1)
-            if wall:
-                self.avoid_wall()
+
+                wall = not self.env.move_agent(1)
+                if wall:
+                    self.avoid_wall()
             
         np.save('data/weights.npy', self.network.pc_ac_weights, allow_pickle=True)
         np.save('data/intrinsic_e.npy', self.network.psi, allow_pickle=True)
