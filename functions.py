@@ -64,29 +64,25 @@ def get_network_architecture():
 def get_grid_size():
     return options['grid_size']
 
-def get_stp_values(): 
-    return options["tau_STD"], options["tau_STF"], options["U"] 
-
 def get_num_trials():
     return options["num_trials"]
 
+########################################################################################################################
 def get_tau_e(): 
     return options["tau_e"]
 
 def get_eta():
     return options["eta"]
-
-def get_default_options(): #TODO replace with default options 
+    
+def get_default_options(): 
+    #TODO replace with default options and use in main script in absence of options.json
     return {
-        "render": True,
-        "grid_size": [10, 10],
-        "num_pcs": 100,
-        "num_acs": 4,
-        "start position":[8, 8],
-        "goal position": [1, 1],
-        "tau_STD": 1.5,
-        "tau_STF": 1,
-        "U": 0.6, 
-        "tau_e": "1", 
-        "num_trials": 20
-    }
+    "render": False,
+    "grid_size": [10, 10],
+    "num_pcs": 100,
+    "num_acs": 72,
+    "tau_e" : [5, 1, 0.2, 0.04],
+    "eta" : [10, 1, 0.1, 0.01, 0.001],
+    "num_trials": 30
+}
+
