@@ -1,70 +1,74 @@
 import numpy as np
 import functions as f
 
-# This class is the same as the original Network class, but uses Poisson spikes instead of the place and action cells 
+# This class is the same as the original Network class, but uses Poisson spikes instead of the place cells
 
-class SpikingNetwork():
-    def __init__(self, tau_e, eta):   
+
+class SpikingNetwork:
+    def __init__(self, tau_e, eta):
         self.num_pcs, self.num_acs = f.get_network_architecture()
-        self.grid_size = f.get_grid_size() 
-        
+        self.grid_size = f.get_grid_size()
+
         # place cell values
         self.pcs_per_row = np.sqrt(self.num_pcs)
 
-        if (self.pcs_per_row != np.floor(self.pcs_per_row)):
+        if self.pcs_per_row != np.floor(self.pcs_per_row):
             exit("ERROR: Number of place cells has to be a perfect square")
 
-        self.currents = np.zeros(self.num_pcs) # I_j's 
-        self.rates = np.zeros(self.num_pcs) # place cell rates, x_j's
+        self.currents = np.zeros(self.num_pcs)  # I_j's
+        self.rates = np.zeros(self.num_pcs)  # place cell rates, x_j's
 
         self.stp_d = np.ones(self.num_pcs)
         self.stp_f = np.ones(self.num_pcs) * 0.6
-        self.initialise_psi() # psi_j's, 
+        self.initialise_psi()  # psi_j's
 
-        self.get_neighbours() # self.neighbours, Shape: (num_pcs, 8)
-        self.initialise_weights() # self.weights - w_{ij}'s
-        self.generate_spikes(0.01) #TODO don't hardcode
+        self.get_neighbours()  # self.neighbours, Shape: (num_pcs, 8)
+        self.initialise_weights()  # self.weights - w_{ij}'s
+        self.generate_spikes(0.01)  # TODO don't hardcode
 
-        self.I_place = np.zeros(self.num_pcs) # I^{place}_j's
-        
+        self.I_place = np.zeros(self.num_pcs)  # I^{place}_j's
+
         # action cell values
-        self.pc_ac_weights = self.normalise_weights(np.random.random((self.num_acs, self.num_pcs))) 
-        self.ac_values = np.zeros(self.num_acs) # y_i's
-        self.ac_values_noise = np.zeros(self.num_acs) 
-        self.eligibility_trace = np.zeros((self.num_acs, self.num_pcs)) # e_{ij}'s 
+        self.pc_ac_weights = self.normalise_weights(np.random.random((self.num_acs, self.num_pcs)))
+        self.ac_values = np.zeros(self.num_acs)  # y_i's
+        self.ac_values_noise = np.zeros(self.num_acs)
+        self.eligibility_trace = np.zeros((self.num_acs, self.num_pcs))  # e_{ij}'s
 
-        self.sigma = 0.1 # standard deviation for action cell noise
+        self.sigma = 0.1  # standard deviation for action cell noise
         self.eta = eta
         self.alpha = 1
         self.epsilon = 2
 
-        # rates 
+        # rates
         self.upper_bound_pc = 100
         self.lower_bound_pc = 0
 
-        # STP 
+        # STP
         self.tau_STD, self.tau_STF, self.U = 1.5, 1, 0.6
 
-        # currents 
+        # currents
         self.tau_I = 0.05
 
         # ac values
-        self.c1, self.c2 = 0.1, 20 #TODO c2 = 60 vs 20
+        self.c1, self.c2 = 0.1, 20  # TODO c2 = 60 vs 20
 
-        # eligibility trace 
+        # eligibility trace
         self.tau_e = tau_e
 
         # psi - intrinsic plasticity
-        self.tau_psi, self.psi_ss, self.psi_max, self.x_psi, self.beta = 10, 0.1, 4, 10, 1
+        self.tau_psi = 1
+        self.psi_ss = 0.1
+        self.psi_max = 8
+        self.x_psi = 10
+        self.beta = 1
 
-        # i place 
-        self.d = 0.5  #TODO Place field size
+        # i place
+        self.d = 1.5  # TODO Place field size
         self.I_p_max = 50
 
-        # theta to ac 
-        self.theta_d = 10 
+        # theta to ac
+        self.theta_d = 10
         self.y_max = 1
-
 
     #### Place cell functions ####
     def get_neighbours(self):
@@ -77,18 +81,20 @@ class SpikingNetwork():
         # Compute all neighbours at
         rows = indices // n
         cols = indices % n
-        
+
         # Direction offsets (8 x 2)
-        dir_offsets = np.array([
-            [0, -1],   # 0: West
-            [-1, -1],   # 1: Northwest
-            [-1, 0],    # 2: North
-            [-1, 1],    # 3: Northeast
-            [0, 1],     # 4: East
-            [1, 1],     # 5: Southeast
-            [1, 0],     # 6: South
-            [1, -1]     # 7: Southwest
-        ])
+        dir_offsets = np.array(
+            [
+                [0, -1],  # 0: West
+                [-1, -1],  # 1: Northwest
+                [-1, 0],  # 2: North
+                [-1, 1],  # 3: Northeast
+                [0, 1],  # 4: East
+                [1, 1],  # 5: Southeast
+                [1, 0],  # 6: South
+                [1, -1],  # 7: Southwest
+            ]
+        )
 
         # Compute new rows and cols for all (i, j)
         new_rows = rows + dir_offsets[directions, 0]
@@ -98,7 +104,7 @@ class SpikingNetwork():
         valid = (new_rows >= 0) & (new_rows < n) & (new_cols >= 0) & (new_cols < n)
 
         self.neighbours = np.where(valid, new_rows * n + new_cols, -1).astype(int)
-        
+
     def initialise_weights(self):
         # Initialise weights (1.0 if neighbor is valid, else 0.0)
         weights = (self.neighbours != -1).astype(float)
@@ -110,7 +116,11 @@ class SpikingNetwork():
         self.weights = weights
 
     def calculate_rates(self):
-        self.rates = np.clip(self.alpha * (self.currents - self.epsilon), self.lower_bound_pc, self.upper_bound_pc) 
+        self.rates = np.clip(
+            self.alpha * (self.currents - self.epsilon),
+            self.lower_bound_pc,
+            self.upper_bound_pc,
+        )
 
     def generate_spikes(self, delta_t):
         """
@@ -118,12 +128,12 @@ class SpikingNetwork():
         """
         probs = self.rates * delta_t
         random_vals = np.random.rand(self.num_pcs)
-        spikes = (random_vals < probs).astype(float) # if rand is < prob, it spikes
+        spikes = (random_vals < probs).astype(float)  # if rand is < prob, it spikes
 
         self.spikes = spikes  # binary spike vector, shape (num_pcs,)
         return self.spikes
 
-    def is_computable(self, i, j): # from paper
+    def is_computable(self, i, j):  # from paper
         no_cells_per_row = int(self.pcs_per_row)
 
         if i % no_cells_per_row == 0 and (j == 0 or j == 1 or j == 7):  # no W connections
@@ -138,7 +148,7 @@ class SpikingNetwork():
         else:  # it's a valid computation
             return True
 
-    def neighbour_index(self, i, j): # from paper
+    def neighbour_index(self, i, j):  # from paper
         no_cells_per_row = int(np.sqrt(self.num_pcs))
 
         if j == 0:  # W connection
@@ -160,93 +170,100 @@ class SpikingNetwork():
         else:
             return IndexError
 
-    def update_currents(self, delta_t, I_place=None, replay=False): # from paper
+    def update_currents(self, delta_t, I_place=None, replay=False):  # from paper
         currents = self.currents.copy()
         intrinsic_e = self.psi
         weights = self.weights
         stp_d = self.stp_d
         stp_f = self.stp_f
         I_inh = 0
-        if I_place is None: 
+        if I_place is None:
             I_place = self.I_place
         rates = self.rates
-        
+
         tau_I = 0.05  # s
         currents_update = np.zeros(self.num_pcs)
         g = 0
         for i in range(self.num_pcs):
             sum_w_r_df = 0
-            if replay:  # g is only nonzero during replays, so if there is no replay it's pointless summing neighbour rates
+            if (
+                replay
+            ):  # g is only nonzero during replays, so if there is no replay it's pointless summing neighbour rates
                 for j in range(8):
                     if self.is_computable(i, j):
                         neighbour = self.neighbour_index(i, j)
                         sum_w_r_df += weights[i, j] * rates[neighbour] * stp_d[neighbour] * stp_f[neighbour]
                 g = intrinsic_e[i]
-            currents_update[i] = currents[i] + (-currents[i] + g * sum_w_r_df - I_inh + I_place[i]) * delta_t  / tau_I
+            currents_update[i] = currents[i] + (-currents[i] + g * sum_w_r_df - I_inh + I_place[i]) * delta_t / tau_I
 
         self.currents = currents_update
 
     def initialise_psi(self):
         self.psi = np.ones(self.num_pcs) * 0.1
-                
+
     def update_psi(self, dt, rates):
         # Parameters for the psi update
-        self.psi += (((self.psi_ss - self.psi) / self.tau_psi) + (self.psi_max - 1) / (1 + np.exp(-self.beta * (rates - self.x_psi)))) * dt
+        self.psi += (
+            ((self.psi_ss - self.psi) / self.tau_psi)
+            + (self.psi_max - 1) / (1 + np.exp(-self.beta * (rates - self.x_psi)))
+        ) * dt
 
         self.psi = np.minimum(self.psi, self.psi_max)
-        
+
     def update_STP(self, delta_t, rates):
-        '''
+        """
         :param STP_F: numpy array, 100x1 current STP_F vector
         :param STP_D: numpy array, 100x1 current STP_D vector
         :param delta_t: float, time step (s)
         :param rates: numpy array, 100x1 of network rates
         :return: two numpy arrays, 100x1 updated vectors of the STP variables
-        '''
+        """
         STP_D = self.stp_d
         STP_F = self.stp_f
         STP_F_next = np.zeros(self.num_pcs)
         STP_D_next = np.zeros(self.num_pcs)
         for i in range(self.num_pcs):
             STP_D_next[i] = ((1.0 - STP_D[i]) / self.tau_STD - rates[i] * STP_D[i] * STP_F[i]) * delta_t + STP_D[i]
-            STP_F_next[i] = ((self.U - STP_F[i]) / self.tau_STF + self.U * (1 - STP_F[i]) * rates[i]) * delta_t + STP_F[i]
+            STP_F_next[i] = ((self.U - STP_F[i]) / self.tau_STF + self.U * (1 - STP_F[i]) * rates[i]) * delta_t + STP_F[
+                i
+            ]
         if max(STP_D_next) > 1 or min(STP_D_next) < 0 or max(STP_F_next) > 1 or min(STP_F_next) < 0:
-            print('STP value ouside of bounds')
+            print("STP value ouside of bounds")
             print(max(STP_D_next), min(STP_D_next), max(STP_F_next), min(STP_F_next))
         return STP_D_next, STP_F_next
 
     def calculate_I_place(self, miro_coords, movement=False, reward=0):
         # Create a 10x10 grid of j_coords (shape: 10x10x2)
-        if not hasattr(self, 'coords_matrix'):
+        if not hasattr(self, "coords_matrix"):
             self.coords_matrix = np.stack(
-                np.meshgrid(np.arange(self.pcs_per_row), 
-                np.arange(self.pcs_per_row)), axis=-1
-            ) * (self.grid_size[0] / self.pcs_per_row) + (self.grid_size[0] / self.pcs_per_row / 4) 
+                np.meshgrid(np.arange(self.pcs_per_row), np.arange(self.pcs_per_row)),
+                axis=-1,
+            ) * (self.grid_size[0] / self.pcs_per_row) + (self.grid_size[0] / self.pcs_per_row / 4)
 
         I_p_max = self.I_p_max if movement or reward != 0 else 0
-        
+
         # Squared Euclidean distance (vectorized)
         diff = miro_coords - self.coords_matrix  # Shape (10, 10, 2)
-        euclidean_distance_sq = np.sum(diff ** 2, axis=2)  # Sum over last axis → shape (10, 10)
-        
+        euclidean_distance_sq = np.sum(diff**2, axis=2)  # Sum over last axis → shape (10, 10)
+
         # Gaussian place field (vectorized)
-        return (I_p_max * np.exp(-euclidean_distance_sq / (2 * self.d ** 2))).flatten()
-   
+        return (I_p_max * np.exp(-euclidean_distance_sq / (2 * self.d**2))).flatten()
+
     #### Action cell functions ####
-    def normalise_weights(self, weights): #TODO test
+    def normalise_weights(self, weights):  # TODO test
         weights = weights.copy()
         weights = np.where(weights < 0, 0, weights)
         weights /= np.sqrt((np.square(weights)).sum(axis=0, keepdims=True))
         return weights
 
-    def calculate_ac_values(self, weights, rates): # equation 11
+    def calculate_ac_values(self, weights, rates):  # equation 11
         return 1 / (1 + np.exp(-self.c1 * (np.dot(weights, rates) - self.c2)))
 
     def theta_to_ac_4(self, theta):
         # converts an angular pose for MiRo into action cell values
         north_south = np.sin(theta)
         east_west = np.cos(theta)
-        (e, n, w, s) = (0., 0., 0., 0.)
+        (e, n, w, s) = (0.0, 0.0, 0.0, 0.0)
         if north_south >= 0:
             n = north_south
         else:
@@ -261,24 +278,24 @@ class SpikingNetwork():
         # converts an angular pose for MiRo into action cell values using vectorized operations
         target_theta = theta  # Convert radians into degrees
         action_cells_centres = np.arange(0, 360, 360 // self.num_acs)
-        
+
         # Calculate absolute differences
         diff = np.abs(target_theta - action_cells_centres)
-        
+
         # Handle circular discontinuity (wrapping around 360 degrees)
         diff = np.minimum(diff, 360 - diff)
-        
+
         # Compute exponential in vectorized form
-        action_cells = self.y_max * np.exp(-(diff) ** 2 / self.theta_d ** 2)
-        
+        action_cells = self.y_max * np.exp(-((diff) ** 2) / self.theta_d**2)
+
         return action_cells
 
     def update_weights(self, reward_pred_error, elig, delta_t):
         weights_current = self.pc_ac_weights
         weights_updated = weights_current.copy()
         sigma_squared = self.sigma**2
-        for i in range(len(weights_current[:, 0])): # iterate through rows, four of them, with index i
-            for j in range(len(weights_current[0, :])): # iterate through columns, 100 of them, with index j
+        for i in range(len(weights_current[:, 0])):  # iterate through rows, four of them, with index i
+            for j in range(len(weights_current[0, :])):  # iterate through columns, 100 of them, with index j
                 weights_updated[i, j] += (self.eta * reward_pred_error * (1 / sigma_squared) * elig[i, j]) * delta_t
 
         return self.normalise_weights(weights_updated)
@@ -303,7 +320,7 @@ class SpikingNetwork():
                 - target_theta is in radians [0, 2π)
                 - magnitude is the computed vector length
         """
-        if ac_values is None: 
+        if ac_values is None:
             ac_values = self.ac_values
 
         angles = np.radians(np.arange(0, 360, 360 // self.num_acs))
@@ -312,11 +329,11 @@ class SpikingNetwork():
 
         magnitude = np.hypot(east_west, north_south)  # more numerically stable than sqrt(x² + y²)
         target_theta = np.arctan2(north_south, east_west)  # returns angle in [-π, π]
-        
+
         # Convert to [0, 2π) range
         if target_theta < 0:
             target_theta += 2 * np.pi
-            
+
         return target_theta, magnitude
 
     def update_eligibility_trace(self, y, y_tilde, x, dt):
@@ -326,13 +343,13 @@ class SpikingNetwork():
         self.eligibility_trace = et + (-et / self.tau_e + Y) * dt
 
     def add_noise_to_acs(self):
-        '''
+        """
         :param action_cell_values: numpy array, 72x1
         :return: numpy array, 72x1 array of the action cells with added Gaussian white noise
-        '''
+        """
 
         noise = np.random.normal(0, self.sigma, self.num_acs)
         action_cell_values_noise = np.zeros(self.num_acs)
         for i in range(len(self.ac_values)):
-            action_cell_values_noise[i] = min(max(self.ac_values[i] + noise[i], 0), 1) # concatonate between 0 and 1
+            action_cell_values_noise[i] = min(max(self.ac_values[i] + noise[i], 0), 1)  # concatonate between 0 and 1
         return action_cell_values_noise

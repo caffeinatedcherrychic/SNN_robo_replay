@@ -1,29 +1,32 @@
 #!/usr/bin/bash
 
+PLOTS=true
+
 cleanup() {
     echo ""
     echo "main.sh: The process was interrupted by user."
     # Add any cleanup commands here
-    kill %1
     exit 1
+}
+
+exit_handler(){
+    if [ "$PLOTS" = true ]; then
+        kill %1
+    fi
 }
 
 # Set up trap for SIGINT (Ctrl+C) and SIGTERM
 trap cleanup SIGINT SIGTERM
+trap exit_handler EXIT
 
-# make directory for data/results if it doesn't exist
+# make directory data/results
 mkdir -p data/results
 
-python live_plotting.py &
-for i in {1..5}
-do
-    echo "Running iteration $i"
-    python main.py -e $i $@
-    if [ $? -eq 1 ]; then
-        echo "Error occurred in iteration $i"
-        kill %1
-        exit 1
-    fi
-    echo "----------------------"
-done
+if [ "$PLOTS" = true ]; then
+    python live_plotting.py &
+fi
+
+python main.py $@
+echo "----------------------"
+
 exit $?
