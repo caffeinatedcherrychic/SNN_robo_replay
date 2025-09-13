@@ -12,6 +12,7 @@ cleanup() {
 exit_handler(){
     if [ "$PLOTS" = true ]; then
         kill %1
+        # kill %2
     fi
 }
 
@@ -24,6 +25,7 @@ mkdir -p data/results
 
 if [ "$PLOTS" = true ]; then
     python live_plotting.py &
+    # python plot_raster.py &
 fi
 
 python main.py $@

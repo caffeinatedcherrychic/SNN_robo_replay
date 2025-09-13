@@ -1,9 +1,10 @@
 {
     "render": false,
     "num_trials": 30,
-    "grid_size": [20, 20],
+    "grid_size": [10,  10],
     "num_pcs": 100,
     "num_acs": 72,
-    "tau_e" : [5],
-    "eta" : [1]
+    "tau_e": [5, 1, 0.2, 0.04],
+    "eta": [10, 1, 0.1, 0.01, 0.001],
+    "plots": false
 }

@@ -65,30 +65,30 @@ def updatefig_live(*args):
     return im1, im2
 
 
-plot_spikes = np.zeros((10, 10))
+# plot_spikes = np.zeros((10, 10))
 
-fig_spikes, ax3 = plt.subplots(1, 1)
-im3 = ax3.imshow(plot_spikes, cmap="YlOrRd", origin="lower", interpolation="nearest", vmin=0, vmax=100, animated=True)
-ax3.title.set_text("Spikes")
-ax3.set_xticks(range(0, 10))
-ax3.set_xticklabels(range(1, 11))
-ax3.set_yticks(range(0, 10))
-ax3.set_yticklabels(range(1, 11))
-cbar = fig_spikes.colorbar(im3, ax=ax3)
-cbar.set_label("Hz", rotation=0, labelpad=5)
+# fig_spikes, ax3 = plt.subplots(1, 1)
+# im3 = ax3.imshow(plot_spikes, cmap="YlOrRd", origin="lower", interpolation="nearest", vmin=0, vmax=100, animated=True)
+# ax3.title.set_text("Spikes")
+# ax3.set_xticks(range(0, 10))
+# ax3.set_xticklabels(range(1, 11))
+# ax3.set_yticks(range(0, 10))
+# ax3.set_yticklabels(range(1, 11))
+# cbar = fig_spikes.colorbar(im3, ax=ax3)
+# cbar.set_label("Hz", rotation=0, labelpad=5)
 
 
-def updatefig_spikes(*args):
-    global plot_spikes
-    try:
-        rates = np.load(f"{path}/rates_data.npy", allow_pickle=True)
-        spikes = np.load(f"{path}/spikes.npy", allow_pickle=True) * rates
-        if np.size(spikes) == 100:
-            plot_spikes = np.flip(np.reshape(spikes, (10, 10)), 0)
-    except:
-        pass
-    im3.set_array(plot_spikes)
-    return im3
+# def updatefig_spikes(*args):
+#     global plot_spikes
+#     try:
+#         rates = np.load(f"{path}/rates_data.npy", allow_pickle=True)
+#         spikes = np.load(f"{path}/spikes.npy", allow_pickle=True) * rates
+#         if np.size(spikes) == 100:
+#             plot_spikes = np.flip(np.reshape(spikes, (10, 10)), 0)
+#     except:
+#         pass
+#     im3.set_array(plot_spikes)
+#     return im3
 
 
 fig_weights_arbitrary, ax_weights_arbitrary = plt.subplots(1, 1)
@@ -198,11 +198,14 @@ def updatefig_live_elig_arbitrary(*args):
 # 		pass
 # 	return im_raster
 
-plot_live = True
+try: 
+    plot_live = options["plots"]
+except KeyError: 
+    plot_live = True
 
 if plot_live:
     ani_live = animation.FuncAnimation(fig, updatefig_live, interval=10, blit=True, cache_frame_data=False)
-    ani_spikes = animation.FuncAnimation(fig_spikes, updatefig_spikes, interval=10, cache_frame_data=False)
+    # ani_spikes = animation.FuncAnimation(fig_spikes, updatefig_spikes, interval=10, cache_frame_data=False)
     # ani_raster = animation.FuncAnimation(fig_raster, updatefig_raster, interval=10, cache_frame_data=False)
     ani_live_weights_arbitrary = animation.FuncAnimation(
         fig_weights_arbitrary, updatefig_live_weights_arbitrary, cache_frame_data=False

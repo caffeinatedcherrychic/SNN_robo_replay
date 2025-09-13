@@ -24,14 +24,14 @@ class SpikingNetwork:
 
         self.get_neighbours()  # self.neighbours, Shape: (num_pcs, 8)
         self.initialise_weights()  # self.weights - w_{ij}'s
+        self.ac_values = np.zeros(self.num_acs)  # y_i's
+        self.ac_values_noise = np.zeros(self.num_acs)
         self.generate_spikes(0.01)  # TODO don't hardcode
 
         self.I_place = np.zeros(self.num_pcs)  # I^{place}_j's
 
         # action cell values
         self.pc_ac_weights = self.normalise_weights(np.random.random((self.num_acs, self.num_pcs)))
-        self.ac_values = np.zeros(self.num_acs)  # y_i's
-        self.ac_values_noise = np.zeros(self.num_acs)
         self.eligibility_trace = np.zeros((self.num_acs, self.num_pcs))  # e_{ij}'s
 
         self.sigma = 0.1  # standard deviation for action cell noise
@@ -56,14 +56,14 @@ class SpikingNetwork:
         self.tau_e = tau_e
 
         # psi - intrinsic plasticity
-        self.tau_psi = 1
+        self.tau_psi = 10
         self.psi_ss = 0.1
-        self.psi_max = 8
+        self.psi_max = 4
         self.x_psi = 10
         self.beta = 1
 
         # i place
-        self.d = 1.5  # TODO Place field size
+        self.d = 0.5  # TODO Place field size
         self.I_p_max = 50
 
         # theta to ac
@@ -122,16 +122,40 @@ class SpikingNetwork:
             self.upper_bound_pc,
         )
 
-    def generate_spikes(self, delta_t):
+    import numpy as np
+
+    def generate_spikes(self, delta_t, binary=False, rng=None):
         """
         Generate Poisson spikes for each place cell given its rate.
-        """
-        probs = self.rates * delta_t
-        random_vals = np.random.rand(self.num_pcs)
-        spikes = (random_vals < probs).astype(float)  # if rand is < prob, it spikes
 
-        self.spikes = spikes  # binary spike vector, shape (num_pcs,)
-        return self.spikes
+        Parameters
+        ----------
+        delta_t : float
+            Timestep in seconds.
+        binary : bool, default=True
+            - If True: returns 0/1 spikes per cell (Bernoulli sampling).
+            - If False: returns integer spike counts (Poisson sampling).
+        rng : np.random.Generator or None
+            Random number generator for reproducibility. If None, uses default.
+
+        Returns
+        -------
+        spikes : np.ndarray, shape (num_cells,)
+            Spike vector (0/1 or counts).
+        """
+        rng = np.random.default_rng(rng)
+
+        if binary:
+            # Exact Bernoulli probability (keeps p in [0,1])
+            probs = 1 - np.exp(-self.rates * delta_t)
+            spikes = (rng.random(self.num_pcs) < probs).astype(int)
+        else:
+            # Poisson count sampling
+            lam = self.rates * delta_t
+            spikes = rng.poisson(lam)
+
+        self.spikes = spikes
+        return spikes
 
     def is_computable(self, i, j):  # from paper
         no_cells_per_row = int(self.pcs_per_row)
@@ -211,26 +235,30 @@ class SpikingNetwork:
         self.psi = np.minimum(self.psi, self.psi_max)
 
     def update_STP(self, delta_t, rates):
-        """
-        :param STP_F: numpy array, 100x1 current STP_F vector
-        :param STP_D: numpy array, 100x1 current STP_D vector
-        :param delta_t: float, time step (s)
-        :param rates: numpy array, 100x1 of network rates
-        :return: two numpy arrays, 100x1 updated vectors of the STP variables
-        """
-        STP_D = self.stp_d
-        STP_F = self.stp_f
-        STP_F_next = np.zeros(self.num_pcs)
-        STP_D_next = np.zeros(self.num_pcs)
-        for i in range(self.num_pcs):
-            STP_D_next[i] = ((1.0 - STP_D[i]) / self.tau_STD - rates[i] * STP_D[i] * STP_F[i]) * delta_t + STP_D[i]
-            STP_F_next[i] = ((self.U - STP_F[i]) / self.tau_STF + self.U * (1 - STP_F[i]) * rates[i]) * delta_t + STP_F[
-                i
-            ]
-        if max(STP_D_next) > 1 or min(STP_D_next) < 0 or max(STP_F_next) > 1 or min(STP_F_next) < 0:
-            print("STP value ouside of bounds")
-            print(max(STP_D_next), min(STP_D_next), max(STP_F_next), min(STP_F_next))
-        return STP_D_next, STP_F_next
+        D = self.stp_d
+        F = self.stp_f
+
+        # decay factors (exact analytic solution for linear part)
+        exp_D = np.exp(-delta_t / (self.tau_STD + 1e-12))
+        exp_F = np.exp(-delta_t / (self.tau_STF + 1e-12))
+
+        # exponential relaxation toward baselines (1 for D, U for F)
+        D = 1.0 - (1.0 - D) * exp_D
+        F = self.U - (self.U - F) * exp_F
+
+        # apply spike-driven jumps where spikes == 1
+        sp_mask = self.spikes > 0
+        if np.any(sp_mask):
+            # D_post = D_pre * (1 - F_pre)
+            D[sp_mask] = D[sp_mask] * (1.0 - F[sp_mask])
+            # F_post = F_pre + U*(1 - F_pre)
+            F[sp_mask] = F[sp_mask] + self.U * (1.0 - F[sp_mask])
+
+        # safety clip (keeps numeric round-off from escaping the bounds)
+        D = np.clip(D, 0.0, 1.0)
+        F = np.clip(F, 0.0, 1.0)
+
+        return D, F
 
     def calculate_I_place(self, miro_coords, movement=False, reward=0):
         # Create a 10x10 grid of j_coords (shape: 10x10x2)
@@ -300,8 +328,8 @@ class SpikingNetwork:
 
         return self.normalise_weights(weights_updated)
 
-    def ac_to_theta_4(self):
-        e, n, w, s = self.ac_values
+    def ac_to_theta_4(self, ac_values):
+        e, n, w, s = ac_values
         if e + w == 0:
             east_west = 0
         else:
@@ -312,7 +340,7 @@ class SpikingNetwork:
             north_south = (n - s) / (n + s)
         return np.arctan2(north_south, east_west)
 
-    def ac_to_theta(self, ac_values=None):
+    def ac_to_theta(self, ac_values):
         """Convert action cell values into a target theta angle (in radians) and magnitude.
 
         Returns:
@@ -320,8 +348,6 @@ class SpikingNetwork:
                 - target_theta is in radians [0, 2π)
                 - magnitude is the computed vector length
         """
-        if ac_values is None:
-            ac_values = self.ac_values
 
         angles = np.radians(np.arange(0, 360, 360 // self.num_acs))
         east_west = np.sum(ac_values * np.cos(angles))

@@ -1,8 +1,9 @@
 import numpy as np
 from network import Network
-import functions as f 
+import functions as f
 
-class ReplayAgent():
+
+class ReplayAgent:
     def __init__(self, env, tau_e, eta, experiment_number):
         self.env = env
 
@@ -15,10 +16,10 @@ class ReplayAgent():
         self.head_random_start_position = False
 
         self.t_trial = 0
-        self.t_replay = 0 
+        self.t_replay = 0
         self.t_last_angle_change = 0
         self.t = 0  # Time in seconds
-        self.t_last_command = 0 # we send a command every 0.5 seconds
+        self.t_last_command = 0  # we send a command every 0.5 seconds
 
         self.num_trials = f.get_num_trials()
         self.trial_times = []
@@ -44,13 +45,13 @@ class ReplayAgent():
         # else:
         #     new_theta = np.degrees(current_theta)
         return self.theta_to_theta_4(new_theta)
-    
+
     def theta_to_theta_4(self, theta, degrees=False):
         """
         Convert theta to one of the 4 angles: 0, 90, 180, 270.
         Theta is in radians, unless degrees=True.
         """
-        if not degrees: 
+        if not degrees:
             theta = np.degrees(theta)
         theta = theta % 360
 
@@ -59,67 +60,65 @@ class ReplayAgent():
         closest = min(cardinals, key=lambda x: min(abs(x - theta), 360 - abs(x - theta)))
 
         return closest
-    
+
     def avoid_wall(self):
         reward = -1
         for i in range(5):
-            self.network.pc_ac_weights = self.network.update_weights(reward, self.network.eligibility_trace, self.delta_t)
+            self.network.pc_ac_weights = self.network.update_weights(
+                reward, self.network.eligibility_trace, self.delta_t
+            )
         self.env.move_agent(-1)
         self.network.eligibility_trace.fill(0)
-        # select a random theta 
+        # select a random theta
         self.env.target_theta = np.random.choice([0, 90, 180, 270])
 
-    def move_agent(self): 
+    def move_agent(self):
         self.t += self.delta_t
 
         movement = np.array_equal(self.env.agent_pos, self.env.prev_pos)
 
         prev = {
-            "pc_rates"          : self.network.rates.copy(),
-            "theta"             : self.env.target_theta,
-            "ac_vals"           : self.network.ac_values.copy(),
-            "ac_vals_noise"     : self.network.ac_values_noise.copy(),
-            "pc_ac_weights"     : self.network.pc_ac_weights.copy(),
-            "eligibility_trace" : self.network.eligibility_trace.copy(),
+            "pc_rates": self.network.rates.copy(),
+            "theta": self.env.target_theta,
+            "ac_vals": self.network.ac_values.copy(),
+            "ac_vals_noise": self.network.ac_values_noise.copy(),
+            "pc_ac_weights": self.network.pc_ac_weights.copy(),
+            "eligibility_trace": self.network.eligibility_trace.copy(),
         }
 
         if self.env.reward == 0:
-            
-            self.replay = False 
-            self.t_replay = 0 
+            self.replay = False
+            self.t_replay = 0
             self.t_trial += self.delta_t
 
             # place cell functions
             self.network.update_currents(self.delta_t)
             self.network.calculate_rates()
             self.network.update_psi(self.delta_t, prev["pc_rates"])
-            self.network.update_STP(self.delta_t, prev["pc_rates"])
-            self.network.I_place =  self.network.calculate_I_place(self.env.agent_pos, movement)
+            self.network.stp_d, self.network.stp_f = self.network.update_STP(self.delta_t, prev["pc_rates"])
+            self.network.I_place = self.network.calculate_I_place(self.env.agent_pos, movement)
 
             # action cell functions
             self.network.ac_values = self.network.calculate_ac_values(prev["pc_ac_weights"], prev["pc_rates"])
-            if self.network.num_acs == 4: 
+            if self.network.num_acs == 4:
                 self.network.ac_values_noise = self.network.theta_to_ac_4(prev["theta"])
-            else: 
+            else:
                 self.network.ac_values_noise = self.network.theta_to_ac(prev["theta"])
 
             self.network.update_eligibility_trace(
-                prev["ac_vals_noise"], 
-                prev["ac_vals"],
-                prev["pc_rates"], 
-                self.delta_t
+                prev["ac_vals_noise"], prev["ac_vals"], prev["pc_rates"], self.delta_t
             )
 
         else:
             if not self.replay:
-                print("Running reverse replay event")
+                # print("Running reverse replay event")
                 self.trial_times.append(round(self.t_trial, 2))
                 self.t_trial = 0
                 self.et_at_reward = np.where(self.network.eligibility_trace > 0, 0.1, 0)
-            self.replay = True  
+            self.replay = True
             self.t_replay += self.delta_t
 
-            if (self.delta_t * 10 < self.t_replay < self.delta_t * 15):
+            if self.delta_t * 10 < self.t_replay < self.delta_t * 15:
                 # To run reverse replays
                 I_place = 2 * self.network.I_place
             else:
@@ -132,52 +131,48 @@ class ReplayAgent():
             self.network.update_STP(self.delta_t, prev["pc_rates"])
 
             # action cell functions
-            self.network.pc_ac_weights = self.network.update_weights(self.env.reward, prev["eligibility_trace"], self.delta_t)
+            self.network.pc_ac_weights = self.network.update_weights(
+                self.env.reward, prev["eligibility_trace"], self.delta_t
+            )
             self.network.update_eligibility_trace(
-                prev["ac_vals_noise"], 
-                prev["ac_vals"],
-                prev["pc_rates"], 
-                self.delta_t
+                prev["ac_vals_noise"], prev["ac_vals"], prev["pc_rates"], self.delta_t
             )
-            self.network.ac_values = self.network.calculate_ac_values(
-                prev["pc_ac_weights"], 
-                prev["pc_rates"]
-            )
+            self.network.ac_values = self.network.calculate_ac_values(prev["pc_ac_weights"], prev["pc_rates"])
             self.network.ac_values_noise = self.network.calculate_ac_values(
-                prev["pc_ac_weights"] + self.et_at_reward, 
-                prev["pc_rates"]
+                prev["pc_ac_weights"] + self.et_at_reward, prev["pc_rates"]
             )
 
-            if self.t_replay > self.delta_t * 20: 
+            if self.t_replay > self.delta_t * 20:
                 self.reset()
                 self.replay = False
                 self.head_random_start_position = True
 
         if self.t_trial > 120:
-            print("Trial time exceeded 120 seconds, resetting environment")
+            # print("Trial time exceeded 120 seconds, resetting environment")
             self.reset()
             self.head_random_start_position = True
             self.trial_times.append(round(self.t_trial, 2))
             self.t_trial = 0
 
         if self.head_random_start_position:
-            print("Moving to random start position")
+            # print("Moving to random start position")
+            self.env.curr_trial += 1
             self.env.reset()
             self.head_random_start_position = False
 
         if not self.replay:
             if self.t - self.t_last_command > self.delta_t * 4:
                 self.env.random_walk = True
-                if self.network.num_acs == 4: 
+                if self.network.num_acs == 4:
                     ac_magnitude = np.sqrt(
-                        (self.network.ac_values[0] - self.network.ac_values[2]) ** 2 
+                        (self.network.ac_values[0] - self.network.ac_values[2]) ** 2
                         + (self.network.ac_values[1] - self.network.ac_values[3]) ** 2
                     )
-                    if ac_magnitude > 0.1:  
+                    if ac_magnitude > 0.1:
                         target_theta = self.network.ac_to_theta_4()
                         self.env.target_theta = self.theta_to_theta_4(target_theta)
                         self.env.random_walk = False
-                else: 
+                else:
                     ac_direction, ac_magnitude = self.network.ac_to_theta()
                     if ac_magnitude >= 0.1:
                         ac_direction_noise = self.network.add_noise_to_acs()
@@ -185,7 +180,7 @@ class ReplayAgent():
                         self.env.target_theta = self.theta_to_theta_4(target_theta)
                         self.env.random_walk = False
 
-                if self.env.is_random_walking():             
+                if self.env.is_random_walking():
                     self.env.target_theta = self.random_walk(
                         self.env.target_theta,
                     )
@@ -195,14 +190,14 @@ class ReplayAgent():
                 wall = not self.env.move_agent(1)
                 if wall:
                     self.avoid_wall()
-            
-        np.save('data/weights.npy', self.network.pc_ac_weights, allow_pickle=True)
-        np.save('data/intrinsic_e.npy', self.network.psi, allow_pickle=True)
-        np.save('data/rates_data.npy', self.network.rates, allow_pickle=True)
-        np.save('data/place_data.npy', self.network.I_place, allow_pickle=True)
-        np.save('data/action_cells_vals.npy', self.network.ac_values, allow_pickle=True)
-        np.save('data/weights.npy', self.network.pc_ac_weights, allow_pickle=True)
-        np.save('data/eligibility_trace.npy', self.network.eligibility_trace, allow_pickle=True)
+
+        np.save("data/weights.npy", self.network.pc_ac_weights, allow_pickle=True)
+        np.save("data/intrinsic_e.npy", self.network.psi, allow_pickle=True)
+        np.save("data/rates_data.npy", self.network.rates, allow_pickle=True)
+        np.save("data/place_data.npy", self.network.I_place, allow_pickle=True)
+        np.save("data/action_cells_vals.npy", self.network.ac_values, allow_pickle=True)
+        np.save("data/weights.npy", self.network.pc_ac_weights, allow_pickle=True)
+        np.save("data/eligibility_trace.npy", self.network.eligibility_trace, allow_pickle=True)
 
         self.env.prev_pos = self.env.agent_pos.copy()
 

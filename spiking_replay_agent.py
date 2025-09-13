@@ -29,6 +29,8 @@ class SpikingReplayAgent:
         self.spike_times = []
         self.spike_neurons = []
 
+        self.curr_trial = 0
+
     def reset(self):
         self.replay = False
         self.network.initialise_psi()
@@ -100,13 +102,15 @@ class SpikingReplayAgent:
             self.network.update_currents(self.delta_t)
             self.network.calculate_rates()
             self.network.generate_spikes(self.delta_t)
-            self.network.update_psi(self.delta_t, prev["pc_spikes"] * prev["pc_rates"])
-            self.network.update_STP(self.delta_t, prev["pc_spikes"] * prev["pc_rates"])
+            self.network.update_psi(self.delta_t, prev["pc_spikes"] / self.delta_t)
+            self.network.stp_d, self.network.stp_f = self.network.update_STP(
+                self.delta_t, prev["pc_spikes"] / self.delta_t
+            )
             self.network.I_place = self.network.calculate_I_place(self.env.agent_pos, movement)
 
             # action cell functions
             self.network.ac_values = self.network.calculate_ac_values(
-                prev["pc_ac_weights"], prev["pc_spikes"] * prev["pc_rates"]
+                prev["pc_ac_weights"], prev["pc_spikes"] / self.delta_t
             )
             if self.network.num_acs == 4:
                 self.network.ac_values_noise = self.network.theta_to_ac_4(prev["theta"])
@@ -116,13 +120,13 @@ class SpikingReplayAgent:
             self.network.update_eligibility_trace(
                 prev["ac_vals_noise"],
                 prev["ac_vals"],
-                prev["pc_spikes"] * prev["pc_rates"],
+                prev["pc_spikes"] / self.delta_t,
                 self.delta_t,
             )
 
         else:
             if not self.replay:
-                print("Running reverse replay event")
+                # print("Running reverse replay event")
                 self.trial_times.append(round(self.t_trial, 2))
                 self.t_trial = 0
                 self.et_at_reward = np.where(self.network.eligibility_trace > 0, 0.1, 0)
@@ -138,8 +142,8 @@ class SpikingReplayAgent:
             # place cell functions
             self.network.update_currents(self.delta_t, I_place=I_place, replay=self.replay)
             self.network.calculate_rates()
-            self.network.update_psi(self.delta_t, prev["pc_spikes"] * prev["pc_rates"])
-            self.network.update_STP(self.delta_t, prev["pc_spikes"] * prev["pc_rates"])
+            self.network.update_psi(self.delta_t, prev["pc_spikes"] / self.delta_t)
+            self.network.update_STP(self.delta_t, prev["pc_spikes"] / self.delta_t)
 
             # action cell functions
             self.network.pc_ac_weights = self.network.update_weights(
@@ -148,15 +152,15 @@ class SpikingReplayAgent:
             self.network.update_eligibility_trace(
                 prev["ac_vals_noise"],
                 prev["ac_vals"],
-                prev["pc_spikes"] * prev["pc_rates"],
+                prev["pc_spikes"] / self.delta_t,
                 self.delta_t,
             )
             self.network.ac_values = self.network.calculate_ac_values(
-                prev["pc_ac_weights"], prev["pc_spikes"] * prev["pc_rates"]
+                prev["pc_ac_weights"], prev["pc_spikes"] / self.delta_t
             )
             self.network.ac_values_noise = self.network.calculate_ac_values(
                 prev["pc_ac_weights"] + self.et_at_reward,
-                prev["pc_spikes"] * prev["pc_rates"],
+                prev["pc_spikes"] / self.delta_t,
             )
 
             if self.t_replay > self.delta_t * 20:
@@ -165,14 +169,15 @@ class SpikingReplayAgent:
                 self.head_random_start_position = True
 
         if self.t_trial > 120:
-            print("Trial time exceeded 120 seconds, resetting environment")
+            # print("Trial time exceeded 120 seconds, resetting environment")
             self.reset()
             self.head_random_start_position = True
             self.trial_times.append(round(self.t_trial, 2))
             self.t_trial = 0
 
         if self.head_random_start_position:
-            print("Moving to random start position")
+            # print("Moving to random start position")
+            self.env.curr_trial += 1
             self.env.reset()
             self.head_random_start_position = False
 
@@ -185,11 +190,11 @@ class SpikingReplayAgent:
                         + (self.network.ac_values[1] - self.network.ac_values[3]) ** 2
                     )
                     if ac_magnitude > 0.2:
-                        target_theta = self.network.ac_to_theta_4()
+                        target_theta = self.network.ac_to_theta_4(self.network.ac_values)
                         self.env.target_theta = self.theta_to_theta_4(target_theta)
                         self.env.random_walk = False
                 else:
-                    ac_direction, ac_magnitude = self.network.ac_to_theta()
+                    ac_direction, ac_magnitude = self.network.ac_to_theta(self.network.ac_values)
                     if ac_magnitude >= 0.1:
                         ac_direction_noise = self.network.add_noise_to_acs()
                         target_theta, _ = self.network.ac_to_theta(ac_direction_noise)
@@ -203,9 +208,9 @@ class SpikingReplayAgent:
 
                 self.t_last_command = self.t
 
-            wall = not self.env.move_agent(1)
-            if wall:
-                self.avoid_wall()
+                wall = not self.env.move_agent(1)
+                if wall:
+                    self.avoid_wall()
 
         np.save("data/weights.npy", self.network.pc_ac_weights, allow_pickle=True)
         np.save("data/intrinsic_e.npy", self.network.psi, allow_pickle=True)
@@ -215,6 +220,10 @@ class SpikingReplayAgent:
         np.save("data/weights.npy", self.network.pc_ac_weights, allow_pickle=True)
         np.save("data/eligibility_trace.npy", self.network.eligibility_trace, allow_pickle=True)
         np.save("data/spikes.npy", self.network.spikes, allow_pickle=True)
+
+        if self.env.curr_trial != self.curr_trial:
+            self.curr_trial = self.env.curr_trial
+            self.spike_neurons, self.spike_times = [], []
 
         spiking_neurons = np.where(self.network.spikes == 1)[0]
         self.spike_times.extend([self.t_trial] * len(spiking_neurons))
