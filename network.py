@@ -31,7 +31,7 @@ class Network:
         self.ac_values_noise = np.zeros(self.num_acs)
         self.eligibility_trace = np.zeros((self.num_acs, self.num_pcs))  # e_{ij}'s
 
-        self.sigma = 0.1  # standard deviation for action cell noise
+        self.sigma = 0.3  # standard deviation for action cell noise
         self.eta = eta
         self.alpha = 1
         self.epsilon = 2
@@ -218,15 +218,33 @@ class Network:
             print(max(STP_D_next), min(STP_D_next), max(STP_F_next), min(STP_F_next))
         return STP_D_next, STP_F_next
 
+
+    def get_continuous_position(self, grid_x, grid_y):
+        """
+        Convert discrete grid coordinates to continuous position with Gaussian noise.
+        """
+        # Calculate the center of the grid cell
+        center_x, center_y = self.coords_matrix[grid_x, grid_y]
+        
+        # Add Gaussian noise centered at the cell center
+        continuous_x = np.clip(np.random.normal(center_x, self.sigma), 0, self.grid_size[0])
+        continuous_y = np.clip(np.random.normal(center_y, self.sigma), 0, self.grid_size[0])
+        
+        return continuous_x, continuous_y
+        
     def calculate_I_place(self, miro_coords, movement=False, reward=0):
         # Create a 10x10 grid of j_coords (shape: 10x10x2)
         if not hasattr(self, "coords_matrix"):
             self.coords_matrix = np.stack(
                 np.meshgrid(np.arange(self.pcs_per_row), np.arange(self.pcs_per_row)),
                 axis=-1,
-            ) * (self.grid_size[0] / self.pcs_per_row) + (self.grid_size[0] / self.pcs_per_row / 4)
-
+            ) * (self.grid_size[0] / self.pcs_per_row) + (self.grid_size[0] / self.pcs_per_row / 2)
+        
         I_p_max = self.I_p_max if movement or reward != 0 else 0
+
+        # make the coordinates continous 
+        if False:
+            miro_coords = self.get_continuous_position(miro_coords[0], miro_coords[1]) 
 
         # Squared Euclidean distance (vectorized)
         diff = miro_coords - self.coords_matrix  # Shape (10, 10, 2)
@@ -236,10 +254,15 @@ class Network:
         return (I_p_max * np.exp(-euclidean_distance_sq / (2 * self.d**2))).flatten()
 
     #### Action cell functions ####
-    def normalise_weights(self, weights):  # TODO test
+    def normalise_weights(self, weights):
         weights = weights.copy()
         weights = np.where(weights < 0, 0, weights)
-        weights /= np.sqrt((np.square(weights)).sum(axis=0, keepdims=True))
+        
+        # Calculate the norm with epsilon to prevent division by zero
+        norm = np.sqrt((np.square(weights)).sum(axis=0, keepdims=True))
+        epsilon = 1e-8  # Small constant to avoid division by zero
+        weights /= (norm + epsilon)
+        
         return weights
 
     def calculate_ac_values(self, weights, rates):  # equation 11

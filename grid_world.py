@@ -1,7 +1,6 @@
 import pygame
 import numpy as np
 
-
 class GridWorld:
     def __init__(self, grid_size=(20, 20), render=True):
         self.grid_size = grid_size
@@ -10,6 +9,7 @@ class GridWorld:
         self.goal_pos = self.get_random_pos()
 
         self.home_pos = self.agent_pos.copy()
+        self.default_theta = self.target_theta
         self.prev_pos = self.agent_pos.copy()
 
         self.running = True
@@ -74,8 +74,8 @@ class GridWorld:
         return False if self.goal_pos is None else np.array_equal(self.agent_pos, self.goal_pos)
 
     def reset(self):
-        self.agent_pos = self.get_random_pos()
-        self.target_theta = np.random.choice([0, 90, 180, 270])
+        self.agent_pos = self.home_pos.copy()
+        self.target_theta = self.default_theta
         self.move_count = 0
 
     def render(self):
