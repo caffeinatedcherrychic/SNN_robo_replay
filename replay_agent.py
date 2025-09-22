@@ -185,12 +185,12 @@ class ReplayAgent:
                         self.env.target_theta,
                     )
 
-                if self.t - self.t_last_command > self.delta_t * 12:
-                    self.t_last_command = self.t
+                # if self.t - self.t_last_command > self.delta_t * 12:
+                self.t_last_command = self.t
 
-                    wall = not self.env.move_agent(1)
-                    if wall:
-                        self.avoid_wall()
+                wall = not self.env.move_agent(1)
+                if wall:
+                    self.avoid_wall()
 
         np.save("data/weights.npy", self.network.pc_ac_weights, allow_pickle=True)
         np.save("data/intrinsic_e.npy", self.network.psi, allow_pickle=True)

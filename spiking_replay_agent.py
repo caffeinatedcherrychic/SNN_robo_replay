@@ -112,10 +112,17 @@ class SpikingReplayAgent:
             self.network.ac_values = self.network.calculate_ac_values(
                 prev["pc_ac_weights"], prev["pc_spikes"] / self.delta_t
             )
+            self.network.t = self.t
+            self.network.spikes_ac = self.network.lif_step_action_cells(
+                prev["pc_spikes"], self.delta_t, prev["pc_ac_weights"]
+            )
+            self.network.ac_rates = self.network.update_ac_rates(self.delta_t)
+
             if self.network.num_acs == 4:
                 self.network.ac_values_noise = self.network.theta_to_ac_4(prev["theta"])
             else:
                 self.network.ac_values_noise = self.network.theta_to_ac(prev["theta"])
+            self.network.ac_values_noise = self.network.add_noise_to_ac_rates()
 
             self.network.update_eligibility_trace(
                 prev["ac_vals_noise"],
@@ -127,6 +134,7 @@ class SpikingReplayAgent:
         else:
             if not self.replay:
                 # print("Running reverse replay event")
+                input()
                 self.trial_times.append(round(self.t_trial, 2))
                 self.t_trial = 0
                 self.et_at_reward = np.where(self.network.eligibility_trace > 0, 0.1, 0)
@@ -155,15 +163,22 @@ class SpikingReplayAgent:
                 prev["pc_spikes"] / self.delta_t,
                 self.delta_t,
             )
-            self.network.ac_values = self.network.calculate_ac_values(
-                prev["pc_ac_weights"], prev["pc_spikes"] / self.delta_t
+            # self.network.ac_values = self.network.calculate_ac_values(
+            #     prev["pc_ac_weights"], prev["pc_spikes"] / self.delta_t
+            # )
+            self.network.t = self.t
+            self.network.spikes_ac = self.network.lif_step_action_cells(
+                prev["pc_spikes"], self.delta_t, prev["pc_ac_weights"]
             )
-            self.network.ac_values_noise = self.network.calculate_ac_values(
-                prev["pc_ac_weights"] + self.et_at_reward,
-                prev["pc_spikes"] / self.delta_t,
+            self.network.ac_rates = self.network.update_ac_rates(self.delta_t)
+
+            self.network.spikes_ac = self.network.lif_step_action_cells(
+                prev["pc_spikes"], self.delta_t, prev["pc_ac_weights"] + self.et_at_reward
             )
+            self.network.ac_values_noise = self.network.update_ac_rates(self.delta_t)
 
             if self.t_replay > self.delta_t * 20:
+                input()
                 self.replay = False
                 self.reset()
                 self.head_random_start_position = True
@@ -186,15 +201,15 @@ class SpikingReplayAgent:
                 self.env.random_walk = True
                 if self.network.num_acs == 4:
                     ac_magnitude = np.sqrt(
-                        (self.network.ac_values[0] - self.network.ac_values[2]) ** 2
-                        + (self.network.ac_values[1] - self.network.ac_values[3]) ** 2
+                        (self.network.ac_rates[0] - self.network.ac_rates[2]) ** 2
+                        + (self.network.ac_rates[1] - self.network.ac_rates[3]) ** 2
                     )
                     if ac_magnitude > 0.2:
-                        target_theta = self.network.ac_to_theta_4(self.network.ac_values)
+                        target_theta = self.network.ac_to_theta_4(self.network.ac_rates)
                         self.env.target_theta = self.theta_to_theta_4(target_theta)
                         self.env.random_walk = False
                 else:
-                    ac_direction, ac_magnitude = self.network.ac_to_theta(self.network.ac_values)
+                    ac_direction, ac_magnitude = self.network.ac_to_theta(self.network.ac_rates)
                     if ac_magnitude >= 0.1:
                         ac_direction_noise = self.network.add_noise_to_acs()
                         target_theta, _ = self.network.ac_to_theta(ac_direction_noise)
@@ -206,6 +221,7 @@ class SpikingReplayAgent:
                         self.env.target_theta,
                     )
 
+            if self.t - self.t_last_command > self.delta_t * 12:
                 self.t_last_command = self.t
 
                 wall = not self.env.move_agent(1)
@@ -216,7 +232,7 @@ class SpikingReplayAgent:
         np.save("data/intrinsic_e.npy", self.network.psi, allow_pickle=True)
         np.save("data/rates_data.npy", self.network.rates, allow_pickle=True)
         np.save("data/place_data.npy", self.network.I_place, allow_pickle=True)
-        np.save("data/action_cells_vals.npy", self.network.ac_values, allow_pickle=True)
+        np.save("data/action_cells_vals.npy", self.network.ac_rates, allow_pickle=True)
         np.save("data/weights.npy", self.network.pc_ac_weights, allow_pickle=True)
         np.save("data/eligibility_trace.npy", self.network.eligibility_trace, allow_pickle=True)
         np.save("data/spikes.npy", self.network.spikes, allow_pickle=True)

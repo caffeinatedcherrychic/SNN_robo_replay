@@ -25,6 +25,7 @@ class SpikingNetwork:
         self.get_neighbours()  # self.neighbours, Shape: (num_pcs, 8)
         self.initialise_weights()  # self.weights - w_{ij}'s
         self.ac_values = np.zeros(self.num_acs)  # y_i's
+        self.ac_rates = np.zeros(self.num_acs)  # y_i's
         self.ac_values_noise = np.zeros(self.num_acs)
         self.generate_spikes(0.01)  # TODO don't hardcode
 
@@ -63,12 +64,24 @@ class SpikingNetwork:
         self.beta = 1
 
         # i place
-        self.d = 0.5  # TODO Place field size
+        self.d = 1  # TODO Place field size
         self.I_p_max = 50
 
         # theta to ac
         self.theta_d = 10
         self.y_max = 1
+
+        ### LIF ####
+        self.V_rest = -65.0
+        self.V_reset = -65.0
+        self.V_th = -50.0
+        self.tau_m = 0.020  # 20 ms
+        self.refractory_period = 0.002  # 2 ms
+        self.last_spike_time_ac = np.ones(self.num_acs) * -1e9
+
+        self.V_ac = np.ones(self.num_acs) * self.V_rest
+        self.spikes_ac = np.zeros(self.num_acs, dtype=int)
+        self.syn_current_ac = np.zeros(self.num_acs)  # input current from place cells
 
     #### Place cell functions ####
     def get_neighbours(self):
@@ -379,3 +392,50 @@ class SpikingNetwork:
         for i in range(len(self.ac_values)):
             action_cell_values_noise[i] = min(max(self.ac_values[i] + noise[i], 0), 1)  # concatonate between 0 and 1
         return action_cell_values_noise
+
+    def lif_step_action_cells(self, pc_spikes, dt, weights=None):
+        if weights is None:
+            weights = self.pc_ac_weights
+
+        # 1. Synaptic input current from place cell spikes
+        # Sum weighted pre-synaptic spikes (instantaneous curre1nt)
+        input_current = np.dot(self.pc_ac_weights, pc_spikes)
+
+        # Add to synaptic current (with exponential decay if desired)
+        self.syn_current_ac *= np.exp(-dt / 0.005)  # synaptic time constant ~5ms
+        self.syn_current_ac += input_current
+
+        # 2. Update membrane potentials
+        refractory_mask = (self.t - self.last_spike_time_ac) < self.refractory_period
+        self.V_ac[refractory_mask] = self.V_reset
+
+        dV = ((self.V_rest - self.V_ac) + self.syn_current_ac) * (dt / self.tau_m)
+        self.V_ac += dV
+
+        # 3. Check for spikes
+        spikes = self.V_ac >= self.V_th
+        self.spikes_ac = spikes.astype(int)
+
+        # Reset spiking neurons
+        if np.any(spikes):
+            self.last_spike_time_ac[spikes] = self.t
+            self.V_ac[spikes] = self.V_reset
+
+        return self.spikes_ac
+
+    def update_ac_rates(self, dt, tau_filter=0.1):
+        """
+        Low-pass filter action cell spikes to get rates for decoding.
+        """
+        if not hasattr(self, "ac_rates"):
+            self.ac_rates = np.zeros(self.num_acs)
+
+        self.ac_rates *= np.exp(-dt / tau_filter)
+        self.ac_rates += self.spikes_ac / dt * (1 - np.exp(-dt / tau_filter))
+
+        return self.ac_rates
+
+    def add_noise_to_ac_rates(self):
+        noise = np.random.normal(0, self.sigma, self.num_acs)
+        noisy_rates = np.clip(self.ac_rates + noise, 0, None)
+        return noisy_rates

@@ -75,44 +75,48 @@ if __name__ == "__main__":
     render = f.is_render()
     grid_size = f.get_grid_size()
 
-    tau_e = f.get_tau_e()
-    eta = f.get_eta()
+    # tau_e = f.get_tau_e()
+    # eta = f.get_eta()
 
+    # random sample
+
+    random_samples = [(5, 0.01), (1, 1), (0.2, 0.001), (5, 10), (0.04, 10)]
+    random_samples = [(5, 0.01)]
+    print(np.array(random_samples))
     e_no = 0
-    for t_e in tau_e:
-        for e in eta:
-            e_no += 1
-            env = GridWorld(grid_size=grid_size, render=render)
-            print(f"Experiment {args['e']}.{e_no}, tau_e: {t_e}, eta: {e} | Goal: {env.goal_pos}")
-            # agent
-            if args["spiking"]:
-                agent = SpikingReplayAgent(env, t_e, e, args["e"])
-            else:
-                agent = ReplayAgent(env, t_e, e, args["e"])
+    for t_e, e in random_samples:
+        e_no += 1
+        env = GridWorld(grid_size=grid_size, render=render)
+        print(f"Experiment {args['e']}.{e_no}, tau_e: {t_e}, eta: {e} | Goal: {env.goal_pos}")
+        # agent
+        if args["spiking"]:
+            agent = SpikingReplayAgent(env, t_e, e, args["e"])
+        else:
+            agent = ReplayAgent(env, t_e, e, args["e"])
+
+        if render:
+            clock = pygame.time.Clock()
+            env.render()
+
+        while env.is_running():
+            if render:
+                for event in pygame.event.get():
+                    if event.type == pygame.QUIT:
+                        exit(1)
+                    if event.type == pygame.KEYDOWN:
+                        if event.key == pygame.K_ESCAPE:
+                            exit(1)
+
+            agent.move_agent()
 
             if render:
-                clock = pygame.time.Clock()
                 env.render()
+                clock.tick(240)  # FPS
 
-            while env.is_running():
-                if render:
-                    for event in pygame.event.get():
-                        if event.type == pygame.QUIT:
-                            exit(1)
-                        if event.type == pygame.KEYDOWN:
-                            if event.key == pygame.K_ESCAPE:
-                                exit(1)
-
-                agent.move_agent()
-
-                if render:
-                    env.render()
-                    clock.tick(60)  # FPS
-
-                if env.check_goal():
-                    env.reward = 1
-                else:
-                    env.reward = 0
+            if env.check_goal():
+                env.reward = 1
+            else:
+                env.reward = 0
 
     if render:
         pygame.quit()
