@@ -79,5 +79,5 @@ for tau_e, eta in random_samples:
             alpha=0.4,
         )
         plt.legend()
-    plt.savefig(f"figs/t_{tau_e}e_{eta}.png")
-    plt.close()
+        plt.savefig(f"figs_{a}/t_{tau_e}e_{eta}.png")
+        plt.close()
